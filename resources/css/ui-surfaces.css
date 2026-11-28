@@ -84,7 +84,7 @@ html body[data-gok-page] :is(
   .gok-uid-row, .gok-cmd-row, .core-item, .rune-set, .relation-card,
   .skin, .full-row
 ),
-html body:not([data-gok-page]) #container :is(
+html body:is(:not([data-gok-page]), [data-gok-page="QueryGameRecordList"]) #container :is(
   .summary-grid, .career-row, .battle-row
 ) {
   background: var(--gok-panel-fill) !important;
@@ -155,7 +155,8 @@ html body:not([data-gok-page]) #container .frequent-art > img {
   width: 100%;
   height: 100%;
 }
-html body:not([data-gok-page]) #container .battle-row {
+/* 战绩列表带或不带页面标记时，都保留独立卡片、胜负色条和出装间距。 */
+html body #container .battle-row {
   padding: 18px 12px;
   margin-bottom: 12px;
 }
@@ -179,7 +180,7 @@ html body[data-gok-page] :is(.card-header,.gok-card-head,.gok-header,.gok-head){
   border-bottom-color:#3c4a62;
 }
 html body[data-gok-page] :is(.stat-grid,.stats,.gok-summary-grid),
-html body:not([data-gok-page]) #container .summary-grid{
+html body:is(:not([data-gok-page]), [data-gok-page="QueryGameRecordList"]) #container .summary-grid{
   background:linear-gradient(110deg,#303e52,#283448) !important;
 }
 html body[data-gok-page] :is(.section-title,.gok-section-title){color:#ecf0f7}
@@ -202,11 +203,13 @@ html body:not([data-gok-page]) #container .frequent-modes>div{background:#1b2639
 html body:not([data-gok-page]) #container .frequent-modes b:nth-of-type(2){color:var(--gok-success)}
 html body:not([data-gok-page]) #container .career-row:nth-of-type(even){background:#283449 !important}
 html body:not([data-gok-page]) #container .hero-num.rate{color:var(--gok-success)}
-html body:not([data-gok-page]) #container .battle-row.win-bg{background:linear-gradient(105deg,#244044,#2e394d 65%) !important;border-left:4px solid var(--gok-success) !important}
-html body:not([data-gok-page]) #container .battle-row.loss-bg{background:linear-gradient(105deg,#453146,#2e394d 65%) !important;border-left:4px solid var(--gok-failure) !important}
-html body:not([data-gok-page]) #container .battle-row.win-bg .battle-score{color:var(--gok-success)}
-html body:not([data-gok-page]) #container .battle-row.loss-bg .battle-score{color:var(--gok-failure)}
-html body:not([data-gok-page]) #container .summary-stat.rate strong{color:var(--gok-success)}
+html body #container .battle-row.win-bg{background:linear-gradient(105deg,#244044,#2e394d 65%) !important;border-left:4px solid var(--gok-success) !important}
+html body #container .battle-row.loss-bg{background:linear-gradient(105deg,#453146,#2e394d 65%) !important;border-left:4px solid var(--gok-failure) !important}
+html body #container .battle-row.win-bg .battle-score,
+html body[data-gok-page] .match-row.win-bg .match-grade{color:var(--gok-success)}
+html body #container .battle-row.loss-bg .battle-score,
+html body[data-gok-page] .match-row.loss-bg .match-grade{color:var(--gok-failure)}
+html body:is(:not([data-gok-page]), [data-gok-page="QueryGameRecordList"]) #container .summary-stat.rate strong{color:var(--gok-success)}
 
 /* 进度条恢复可见明暗，避免统一换色后填充与槽同色。 */
 html body[data-gok-page] :is(.rs-bar,.hero-bar,.total-bar,.prog-bar,.qua-track){background:#3b4961 !important}

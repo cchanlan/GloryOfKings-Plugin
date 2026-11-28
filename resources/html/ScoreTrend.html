@@ -199,7 +199,7 @@
     </div>
     <div class="match-list">
       {{each recentRows m}}
-      <div class="match-row">
+      <div class="match-row {{if m.resultClass === 'win'}}win-bg{{else if m.resultClass === 'lose'}}loss-bg{{/if}}">
         <img class="match-icon" src="{{m.heroIcon}}" alt="" onerror="this.style.visibility='hidden'">
         <div class="match-main">
           <div class="match-hero gok-name">{{m.heroName}}</div>
