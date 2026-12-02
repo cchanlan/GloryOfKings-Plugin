@@ -1541,7 +1541,7 @@ export function formatScoreChange (item, prev) {
   if (isRankJump(
     { band: rankBand(prevJob), jobNum: prevJobNum },
     { band: rankBand(job), jobNum }
-  )) return current
+  ) && item?.gameresult !== 1) return current
 
   // 段位名变了：stars 两边不同口径，减出来的差没意义，只报段位变化。
   // 方向优先按大段层级判（星耀 → 王者是升）；同一大段内换小段时层级相同，

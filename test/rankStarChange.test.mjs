@@ -82,8 +82,17 @@ describe('formatScoreChange：单局播报的段位行', () => {
     assert.equal(r.tone, 'up')
   })
 
-  it('编号大跳时维持旧行为（jump 拦下，只报当前段位）', () => {
-    const r = formatScoreChange(item({}), { roleJobName: '至尊星耀I', roleJob: 16, stars: 94 })
+  it('升段赢局即使编号跳跃也进入段位变化逻辑', () => {
+    const r = formatScoreChange(
+      item({ roleJobName: '尊贵铂金I', roleJob: 15, stars: 3 }),
+      { roleJobName: '尊贵铂金I', roleJob: 10, stars: 3 }
+    )
+    assert.equal(r.text, '尊贵铂金I 3 → 3星（升段）')
+    assert.equal(r.tone, 'up')
+  })
+
+  it('编号大跳的非赢局仍由 jump 保护，只报当前段位', () => {
+    const r = formatScoreChange(item({ gameresult: 2 }), { roleJobName: '至尊星耀I', roleJob: 16, stars: 94 })
     assert.equal(r.text, '至尊星耀I 1星')
     assert.equal(r.tone, 'flat')
   })
