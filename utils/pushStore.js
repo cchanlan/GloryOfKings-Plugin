@@ -1785,7 +1785,7 @@ export function decideHint (data, afterMin = 3) {
     // 没进对局 —— 也可能是有隐私（两者数据同形，见上面的注释），靠超时兜底
     return { action: 'wait', minutes: -1, reason: '还没进对局' }
   }
-  if (!isWatchableMode(gaming.gameType)) {
+  if (!isWatchableMode(gaming.gameType, gaming)) {
     return { action: 'drop', minutes: -1, reason: `模式不支持（${gaming.mapName || '未知'}）` }
   }
   const minutes = gamingMinutes(gaming)

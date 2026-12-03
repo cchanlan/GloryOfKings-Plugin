@@ -816,7 +816,7 @@ export class WatchBattle extends plugin {
       if (dropHit) {
         logger.mark(`[营地观战] 复查时那一局被预筛摘掉（${dropHit.reason}），去流里决定（hint ${hint.battleID}）`)
         return e.reply(
-          '营地这会儿说这一局「看不了」（可能是开了战绩隐私，也可能是接口抽风）\n稍等重发 #营地开播，或发 #营地观战 看看其它对局',
+          '营地暂时没有开放这一局的观战\n稍等重发 #营地开播，或发 #营地观战 看看其它对局',
           shouldQuote()
         )
       }
@@ -967,7 +967,13 @@ export class WatchBattle extends plugin {
   renderText (playing, data = {}) {
     const lines = ['🎮 营地观战']
     if (!playing.length) {
-      lines.push('', '好友里现在没人在打')
+      if (data.bad?.length) {
+        lines.push('', '部分营地账号暂时查询失败，没能确认全部对局\n请稍后重试')
+      } else if (data.dropped?.length) {
+        lines.push('', '查到了正在进行的对局，但营地暂未开放这些对局的观战')
+      } else {
+        lines.push('', '暂未查到自己或好友可观战的对局')
+      }
       if (data.online) lines.push(`有 ${data.online} 人在线但没开局`)
       return lines.join('\n')
     }
