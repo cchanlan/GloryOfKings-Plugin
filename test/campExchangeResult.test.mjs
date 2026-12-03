@@ -119,7 +119,7 @@ async function runCommand ({ response, after = snapshot(), confirmed = true, thr
   const apiService = {
     getCampExchange: async id => { assert.equal(id, '100001'); queries++; return { data: queries === 1 ? snapshot() : after } },
     getRoleList: async () => ({ gameList: [{ gameId: '20001', roles: [{ roleId: 'role', roleName: '测试角色', isMain: true }] }] }),
-    exchangeCampGift: async (id, body) => { assert.equal(id, '100001'); assert.equal(body.exchangePos, '4'); exchanges++; if (thrown) throw thrown; return response },
+    exchangeCampGift: async (id, body) => { assert.equal(id, '100001'); assert.equal(body.exchangePos, '0'); exchanges++; if (thrown) throw thrown; return response },
     formatUserFacingError: e => e.message
   }
   const deps = { ...exchange, logger, apiService,

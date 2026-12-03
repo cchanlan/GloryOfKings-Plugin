@@ -13,7 +13,7 @@
  *       `exchangeList`（只有 6 件，是**残缺子集**，早先被它误导过）。
  *
  * ✅ **兑换**：`/operation/lotterygetgift`，王者的商品（gameId `20001`）实测可兑
- *    （用余额不足当安全阀验到 `-10530338 营地币不足` = 参数全对）。见 utils/campExchange.js。
+ *    （请求位置按官方页面使用原始 giftList 的 0 基下标）。见 utils/campExchange.js。
  *
  * ❌ **曾经有过的 `#营地商城` 已删**（2026-10-11 主人要求）：
  *    那是 `/mall/tabgoodslist` 拉出来的 1000 件商城商品，**只逛不能买** ——
