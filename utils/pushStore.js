@@ -1962,6 +1962,27 @@ export function summarizeSession (list = [], sinceTime = 0, prevSnapshot = null)
 }
 
 /**
+ * 下线汇总合并本轮战绩与持久归档，避免临时取数失败或只返回一页时漏掉已记录的对局。
+ * null 表示无法统计；partial 表示本轮未取得列表，只能报告已记录场次。
+ * 同场以本轮数据为准，排序后交给共用的场次、段位和巅峰分统计。
+ */
+export function summarizeOfflineSession (list, sinceTime = 0, archived = []) {
+  if (toInt(sinceTime) <= 0) return null
+  const hasLatest = Array.isArray(list)
+  const merged = new Map()
+  for (const item of [...(Array.isArray(archived) ? archived : []), ...(hasLatest ? list : [])]) {
+    const at = toInt(item?.dtEventTime)
+    if (at <= 0) continue
+    const key = String(item.gameSeq || (String(at) + ':' + String(item.heroId || '')))
+    merged.set(key, item)
+  }
+  const battles = [...merged.values()].sort((a, b) => toInt(b.dtEventTime) - toInt(a.dtEventTime))
+  const summary = summarizeSession(battles, sinceTime)
+  if (!hasLatest && summary.count === 0) return null
+  return { ...summary, partial: !hasLatest }
+}
+
+/**
  * 段位星数变化的一行文案。
  *
  * 收工总结（formatOnlineText）和日报/周报（reportStore）共用这一套判据，别各写一份——
@@ -2121,7 +2142,7 @@ export function formatOnlineText (kind, { name = '', gameOnline = 0, durationSec
   if (duration) lines[0] += ` · 本次在线 ${duration}`
 
   if (session?.count > 0) {
-    lines.push(`🎮 打了 ${session.count} 局 · ${session.win}胜${session.lose}负`)
+    lines.push(`🎮 ${session.partial ? '已记录' : '打了'} ${session.count} 局 · ${session.win}胜${session.lose}负`)
 
     // 段位星数与巅峰分变化，判据见 formatStarChange / formatScoreDelta（日报周报共用同一套）
     const star = formatStarChange(session)
@@ -2130,7 +2151,7 @@ export function formatOnlineText (kind, { name = '', gameOnline = 0, durationSec
     const score = formatScoreDelta(session)
     if (score) lines.push(`${score.icon} ${score.text}`)
   } else if (duration) {
-    lines.push('🎮 本次没有排位/巅峰战绩')
+    lines.push(session ? '🎮 本次没有排位/巅峰战绩' : '🎮 战绩暂未获取，无法统计本次对局')
   }
 
   return lines.join('\n')
