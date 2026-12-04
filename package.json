@@ -14,5 +14,8 @@
     "imports": {
         "#components": "./components/index.js",
         "#utils": "./utils/index.js"
+    },
+    "optionalDependencies": {
+        "sharp": "^0.34.5"
     }
 }

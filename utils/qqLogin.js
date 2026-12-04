@@ -1,20 +1,11 @@
+import { createQQLoginWithFallback } from './qqLoginHttp.js'
 import crypto from 'node:crypto'
 import fetch from 'node-fetch'
-import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import { buildSpecialEncodeParam, decodeEncodeResUserKey } from './wechatLogin.js'
 
 /**
- * 王者营地 QQ 扫码登录。
- *
- * 为什么不能像微信那样纯接口实现：
- * QQ 的扫码授权链要在「同一个浏览器会话」里跑完 —— 页面自己轮询、自己跳转，
- * 服务端只负责拦住最后那一下 `auth://tauth.qq.com/?code=...`。
- * 任何「外部出码 + 另开浏览器」的拆分会话都会让流程停在二维码那一步。
- *
- * 三个必须照做的点（踩过）：
- *   1. `response_type=code` —— 用 token 的话凭证在 fragment 里，浏览器/服务端都拿不到
- *   2. 全程同一个会话，不手动调页面内的任何 API（手动调 pt_open_login 会被 23013 顶回来）
- *   3. 二维码从【页面里】截，不能另开一个会话单独生成
+ * QQ 扫码优先使用独立 Cookie 的 HTTP 会话；取不到有效二维码时回退浏览器。
+ * 两种会话均独立完成扫码与授权，取得 code 后复用相同的票据交换及营地入库流程。
  */
 
 const CAMP_QQ_APPID = '1105200115'
@@ -42,13 +33,10 @@ const REQUEST_TIMEOUT_MS = 15000
  * 「配置的渲染后端不是 puppeteer」时返回 `{}`，直接拿它会在 browserInit 上炸成
  * 「renderer.browserInit is not a function」。这种环境下得走自己 launch 的兜底。
  */
-function resolveRenderer(e) {
-  for (const candidate of [e?.runtime?.puppeteer, puppeteer]) {
-    if (candidate && typeof candidate.browserInit === 'function') {
-      return candidate
-    }
-  }
-  return null
+async function resolveRenderer(e) {
+  if (typeof e?.runtime?.puppeteer?.browserInit === 'function') return e.runtime.puppeteer
+  const puppeteer = await import('../../../lib/puppeteer/puppeteer.js').then(module => module.default).catch(() => null)
+  return typeof puppeteer?.browserInit === 'function' ? puppeteer : null
 }
 
 /**
@@ -233,12 +221,19 @@ async function loginCampByOpenSdk(tokens) {
 }
 
 /**
- * 用宿主复用的浏览器开一个 QQ 登录会话，等到二维码出现。
+ * 优先 HTTP 出码，失败时再创建浏览器会话。
  * @param {object} [e] 消息事件对象，用来取宿主的渲染器（外置渲染机器上必须传）
- * @returns {Promise<{browser, page, qrcodeBuffer, waitForCode, close}>}
+ * @returns {Promise<{qrcodeBuffer, waitForCode, close}>}
  */
 export async function createQQLoginSession(e) {
-  const renderer = resolveRenderer(e)
+  return createQQLoginWithFallback({
+    createBrowser: () => createBrowserQQLoginSession(e),
+    onFallback: error => logger.warn(`[营地QQ登录] 接口出码失败，改用浏览器（${error.code || 'HTTP_ERROR'}）`)
+  })
+}
+
+async function createBrowserQQLoginSession(e) {
+  const renderer = await resolveRenderer(e)
   const acquired = await acquireBrowser(renderer)
   if (!acquired) {
     throw new Error('浏览器不可用，无法发起 QQ 扫码登录')
