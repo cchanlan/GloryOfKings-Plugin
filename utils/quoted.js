@@ -19,7 +19,7 @@
  * ⚠️ 全失败要返回 null（不是 ''）—— 调用方靠它区分「读不到」和「读到空的」。
  */
 export async function readQuoted (e) {
-  const refId = e?.reply_id
+  const refId = quotedId(e)
   if (!refId) return null
 
   const bot = e.bot || globalThis.Bot
