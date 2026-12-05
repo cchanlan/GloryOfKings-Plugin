@@ -28,17 +28,12 @@ import path from 'path'
 import puppeteer from '../utils/uiRender.js'
 import { PluginData, PluginPath } from '#components'
 import { getImgType, ApiService, readYamlFile, getUserAvatar, isQQNumber, Button, replyCampIdGuide, AT_HEAD, stripAtText, resolveTargetUserId, resolveUserData, shouldQuote, resolveMemberName } from '#utils'
-import { estimateRequestSeconds } from '../utils/api.js'
 // 详情图与评价图标解析被战绩推送共用，抽到了 utils/battleDetailImage.js
 import { fetchBattleDetail, renderBattleDetail, resolveMvp, resolveEvaluate, buildKillTags } from '../utils/battleDetailImage.js'
 import { resolveHero } from '../utils/heroName.js'
-import { createBattleEquipmentService } from '../utils/battleEquipment.js'
-
-const battleEquipment = createBattleEquipmentService({
-  fetchDetail: fetchBattleDetail,
-  cachePath: path.join(PluginData, 'BattleEquipmentCache.json'),
-  logger: globalThis.logger
-})
+import battleEquipment from '../utils/battleEquipmentStore.js'
+import { createBattleHistoryPages } from '../utils/battleHistoryPages.js'
+const historyPages = createBattleHistoryPages({ fetchPage: (...args) => ApiService.getMoreBattleList(...args) })
 
 /**
  * 战绩模式 → 服务端 `option` 参数。
@@ -194,10 +189,7 @@ export class QueryGameStats extends plugin {
     try {
       // 边翻边筛：命中满 30 场就停，热门英雄通常两三页就够，冷门英雄才翻到上限。
       // 十几秒没动静用户会以为指令没生效，先给个回执（和群报的做法一致）。
-      // 秒数按 MAX_PAGES 估最坏情况（这是「最多约 N 秒」，说多不说少）；
-      // 单账号部署下 30 页确实要这么久，池里账号多就会明显更快。
-      const seconds = estimateRequestSeconds(MAX_PAGES - 1)
-      await e.reply(`正在翻找 ${matchedName} 的近期战绩，最多约 ${seconds} 秒，请稍候...`, shouldQuote())
+      await e.reply(`正在翻找 ${matchedName} 的近期战绩并补全出装，请稍候...`, shouldQuote())
       battleList = await this.collectBattles(ID, String(e.user_id), null, {
         forcePaginate: true,
         match: item => matchHero(item, heroId, matchedName)
@@ -360,6 +352,7 @@ export class QueryGameStats extends plugin {
 
       const detail = await fetchBattleDetail(ID, battle, String(e.user_id))
       if (detail) {
+        await battleEquipment.rememberDetail(ID, battle, String(e.user_id), detail)
         try {
           const img = await renderBattleDetail(detail)
           await e.reply([img, Button.gameStatsDetail(ID, mode ? mode.key : '')], shouldQuote())
@@ -421,8 +414,9 @@ export class QueryGameStats extends plugin {
     let hit = 0
 
     for (let page = 0; page < pageLimit; page += 1) {
-      const { data } = await ApiService.getMoreBattleList(ID, requester, { option, lastTime })
+      const { data } = await historyPages.get(ID, requester, { option, lastTime })
       if (!data) break
+      if (data.invisible === true) return { ...data, list: [] }
       // 保留首页的 invisDes / options 等顶层字段，翻页只累加 list
       if (!root) root = data
 

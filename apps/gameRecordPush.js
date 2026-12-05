@@ -1,3 +1,4 @@
+import battleEquipment from '../utils/battleEquipmentStore.js'
 /**
  * 王者战绩推送 / 开局提醒。
  *
@@ -1472,6 +1473,8 @@ export class GameRecordPush extends plugin {
         logger.debug(`[王者推送] ${qq} 取不到 ${battle.gameSeq} 的战绩详情，回退纯文字`)
         return null
       }
+
+      await battleEquipment.rememberDetail(campId, battle, qq, detail)
 
       // 详情里带玩家名，顺手缓存给「不 @ 的那几条」文案用（战绩列表和 gaming 里都没有）
       const roleName = detail.head?.roleName

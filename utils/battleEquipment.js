@@ -90,19 +90,23 @@ export function createBattleEquipmentService ({ fetchDetail, cachePath, concurre
       else active--
     }
   }
+  const keyOf = (ID, battle, requester) => createHash('sha256').update(JSON.stringify([
+    String(ID), String(requester || ''), String(battle.battleType || ''), String(battle.gameSvrId),
+    String(battle.relaySvrId), String(battle.gameSeq), roleIdOf(battle)
+  ])).digest('hex')
   const get = async (ID, battle, requester) => {
     if (!battle?.gameSeq || !battle.gameSvrId || !battle.relaySvrId) return unavailable()
     await load()
-    const key = createHash('sha256').update(JSON.stringify([
-      String(ID), String(requester || ''), String(battle.battleType || ''), String(battle.gameSvrId),
-      String(battle.relaySvrId), String(battle.gameSeq), roleIdOf(battle)
-    ])).digest('hex')
+    const key = keyOf(ID, battle, requester)
     const hit = cache.get(key)
     if (hit?.expires > now()) return structuredClone(hit.value)
     if (inflight.has(key)) return structuredClone(await inflight.get(key))
     const pending = withSlot(async () => {
       let value
       try { value = equipmentFromDetail(await fetchDetail(ID, battle, requester), battle) } catch { value = unavailable() }
+      // 查询在途时推送可能已经补齐；晚到的空详情不能覆盖已取得的真实出装。
+      const refreshed = cache.get(key)
+      if (value.equipmentStatus === 'unavailable' && refreshed?.expires > now()) return refreshed.value
       const ttl = value.equipmentStatus === 'ready' ? successTtl : value.equipmentStatus === 'empty' ? 30 * 60 * 1000 : failureTtl
       cache.set(key, { expires: now() + ttl, value })
       trim()
@@ -115,9 +119,23 @@ export function createBattleEquipmentService ({ fetchDetail, cachePath, concurre
     async hydrate (ID, battles, requester, rows) {
       if (!Array.isArray(battles) || !battles.length) return rows || []
       if (!Array.isArray(rows) || rows.length !== battles.length) throw new TypeError('Battle and display row counts must match')
+      const started = now()
+      await load()
+      const hits = battles.filter(battle => cache.get(keyOf(ID, battle, requester))?.expires > now()).length
       const values = await Promise.all(battles.map(battle => get(ID, battle, requester)))
-      await flush()
+      if (hits < battles.length) await flush()
+      logger?.info?.(`[战绩出装] ${battles.length}场，缓存${hits}场，补取${battles.length - hits}场，耗时${now() - started}ms`)
       return rows.map((row, i) => ({ ...row, ...values[i], matchKey: String(battles[i].gameSeq || '') }))
+    },
+    async rememberDetail (ID, battle, requester, detail) {
+      if (!battle?.gameSeq || !battle.gameSvrId || !battle.relaySvrId) return
+      const value = equipmentFromDetail(detail, battle)
+      if (value.equipmentStatus === 'unavailable') return
+      await load()
+      const ttl = value.equipmentStatus === 'ready' ? successTtl : 30 * 60 * 1000
+      cache.set(keyOf(ID, battle, requester), { expires: now() + ttl, value })
+      trim()
+      await flush()
     },
     async remember (ID, battle, requester) { const value = await get(ID, battle, requester); await flush(); return value },
     flush

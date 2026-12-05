@@ -1,3 +1,4 @@
+import { createBattleVisibilityRouter } from './battleVisibility.js'
 import crypto from 'node:crypto'
 import { withCampResponseStatus } from './campResponse.js'
 import fs from 'node:fs'
@@ -1623,6 +1624,8 @@ class CampAuthSession {
  *
  * 这一层只管「怎么把请求发出去、失败了怎么办」，不知道任何具体业务端点。
  */
+const battleVisibility = createBattleVisibilityRouter()
+
 class CampTransport {
   #rateLimiter
   #signer
@@ -1855,6 +1858,11 @@ class CampTransport {
           continue
         }
 
+        if (decision.action === 'next-observer') {
+          logger.debug('[王者接口] 当前观察账号不可见战绩，继续检查其余已授权候选')
+          continue
+        }
+
         if (decision.action === 'retry') {
           lastError = decision.error
 
@@ -2014,6 +2022,11 @@ class CampTransport {
       ? this.#auth.candidatesForAccount(options.accountId)
       : this.#auth.candidates(targetUserId, requesterBotUserId, options)
 
+    if (endpoint === '/game/morebattlelist' || endpoint === '/game/battledetail') {
+      const ordered = battleVisibility.order(candidates, targetUserId, requesterBotUserId)
+      candidates.splice(0, candidates.length, ...ordered)
+    }
+
     if (!candidates.length) {
       throw new AuthConfigError('未找到可用的营地登录态，请先完成营地登录，或在账号池中配置一个可用的全局账号')
     }
@@ -2050,7 +2063,7 @@ class CampTransport {
           `HTTP ${response.status}: ${data.message || data.returnMsg || response.statusText}`,
         logLabel: '[王者接口] 请求参数调试'
       }),
-      onBusinessCode: (data, candidate) => {
+      onBusinessCode: (data, candidate, { isLast }) => {
         const businessCode = Number(data?.returnCode)
         const kind = classifyBusinessCode(businessCode)
 
@@ -2111,6 +2124,12 @@ class CampTransport {
             requesterBotUserId: toText(requesterBotUserId)
           })
           return { action: 'return', value: data }
+        }
+
+        if (endpoint === '/game/morebattlelist' && Number(data?.returnCode) === 0) {
+          battleVisibility.observe(targetUserId, requesterBotUserId, candidate.auth.userId, data)
+          // 当前候选由原有归属/隐私规则生成；所有候选都不可见才返回隐藏结果。
+          if (data?.data?.invisible === true && !isLast) return { action: 'next-observer' }
         }
 
         return { action: 'success' }
