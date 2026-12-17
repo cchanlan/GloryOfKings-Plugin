@@ -201,6 +201,8 @@ async function loginCampByOpenSdk(tokens) {
     token: String(data.data.token || ''),
     userKey: String(userKey || ''),
     encodeRes: String(data.data.encodeRes || ''),
+    openId: tokens.openId,
+    payToken: tokens.payToken,
     accessToken: tokens.accessToken,
     refreshToken: tokens.refreshToken,
     appOpenid: String(data.data.appOpenid || ''),
