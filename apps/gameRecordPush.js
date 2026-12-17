@@ -19,7 +19,7 @@ import battleEquipment from '../utils/battleEquipmentStore.js'
  * - 上下线提醒是独立开关，走的是主页接口（另一个端点）。开了它反而更省：profile 的返回体比
  *   战绩列表小一个量级，先查它拿到 gameOnline，就能判断这一轮值不值得再拉战绩列表。
  * - 请求量是自适应的，不是恒定按 cron。这个 task 是插件里唯一的常驻定时任务，营地对总量敏感
- *   （频控 -30107），而离线的号既不会开局也不会出新战绩。两层节流：
+ *   （频控 -30107），离线且结算齐全的号可以省掉战绩请求。两层节流：
  *   ① 该不该拉战绩列表 —— pushStore.needBattleList，零代价，不影响任何提醒；
  *   ② 这一轮该不该查 —— pushStore.resolveNextCheck 按不活跃时长退避，跳过若干轮，
  *      代价是上线播报最坏晚「封顶倍数 × cron」，配置项 idleBackoffMax 填 1 可关掉。
@@ -53,6 +53,7 @@ import {
   pickNewBattles,
   diffOnlineState,
   summarizeOfflineSession,
+  hasPendingBattle,
   resolveOnlineSince,
   formatBattleText,
   resolveBatchRankNames,
@@ -765,7 +766,7 @@ export class GameRecordPush extends plugin {
    *
    * 请求顺序是**先 profile 后战绩列表**，不是反过来：profile 的返回体比 morebattlelist
    * 小一个量级，先拿到 gameOnline 就能判断这一轮值不值得再花一次战绩列表请求。
-   * 离线的号既不会开局也不会出新战绩，省下的那次请求不影响任何提醒的及时性。
+   * 离线且已有对局结算齐全时跳过；结算未齐时继续补查，不能等下次上线才推。
    * @param {string} qq 订阅者
    * @param {object} sub 订阅项
    * @param {Record<string,string>} heroMap heroId -> 英雄名
@@ -1048,7 +1049,9 @@ export class GameRecordPush extends plugin {
         name,
         durationSec: since > 0 ? nowSec - since : 0,
         // 合并同一营地号的持久归档；取数失败不代表本次没有战绩，不额外请求接口。
-        session: since > 0 ? summarizeOfflineSession(data?.list, since, loadArchive(campId)) : null
+        session: since > 0 ? summarizeOfflineSession(data?.list, since, loadArchive(campId)) : null,
+        pendingBattle: since > 0 && hasPendingBattle(sub, data, nowSec),
+        catchupEnabled: sub.battle !== false
       })
     }
 

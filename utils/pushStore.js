@@ -1616,11 +1616,16 @@ export function formatDuration (seconds) {
  * @param {boolean} [options.brief=false] 精简模式：省略 KDA / 评分 / 时长 / 局评价。
  *   配详情图发送时用——那些信息图里都有，文字只留图上没有的巅峰分与段位变化。
  */
-export function formatBattleText (item, prev, heroMap = {}, { brief = false } = {}) {
+export function formatBattleText (item, prev, heroMap = {}, { brief = false, nowSec = Math.floor(Date.now() / 1000) } = {}) {
   const win = item?.gameresult === 1
   const heroName = heroMap[String(item?.heroId)] || `英雄${item?.heroId ?? '?'}`
 
   const lines = []
+  const ended = toInt(item?.dtEventTime)
+  if (ended > 0 && toInt(nowSec) - ended > 10 * 60) {
+    const time = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ended * 1000))
+    lines.push(`🕒 补推战绩 · ${time} 结束`)
+  }
 
   if (brief) {
     lines.push(`${win ? '🏆 胜利' : '💧 失败'} · ${heroName}`)
@@ -2128,8 +2133,10 @@ export function formatScoreDelta (session = {}) {
  * @param {number} [opts.gameOnline] 当前状态值，用于区分「上线」和「上线并已进游戏」
  * @param {number} [opts.durationSec] 本次在线秒数，0 表示算不出来、不显示
  * @param {object} [opts.session] summarizeSession 的返回，只在下线时用
+ * @param {boolean} [opts.pendingBattle=false] 已观察到开局但尚无结算
+ * @param {boolean} [opts.catchupEnabled=true] 是否开启战绩推送，决定是否提示自动补推
  */
-export function formatOnlineText (kind, { name = '', gameOnline = 0, durationSec = 0, session = null } = {}) {
+export function formatOnlineText (kind, { name = '', gameOnline = 0, durationSec = 0, session = null, pendingBattle = false, catchupEnabled = true } = {}) {
   const who = name ? `${normalizeName(name)} · ` : ''
 
   if (kind === 'online') {
@@ -2151,9 +2158,10 @@ export function formatOnlineText (kind, { name = '', gameOnline = 0, durationSec
     const score = formatScoreDelta(session)
     if (score) lines.push(`${score.icon} ${score.text}`)
   } else if (duration) {
-    lines.push(session ? '🎮 本次没有排位/巅峰战绩' : '🎮 战绩暂未获取，无法统计本次对局')
+    lines.push(pendingBattle ? '🎮 已检测到对局，战绩尚未更新' : session ? '🎮 本次在线期间暂无排位/巅峰战绩' : '🎮 战绩暂未获取，无法统计本次对局')
   }
 
+  if (pendingBattle) lines.push('⏳ 仍有对局等待结算更新' + (catchupEnabled ? '，获取后补推' : ''))
   return lines.join('\n')
 }
 
@@ -2183,12 +2191,26 @@ export function hasOnlineSignal (state) {
 }
 
 /**
+ * 已观察到开局，但列表/成功推送游标还没有这局结算时，离线后继续补查。
+ * 沿用原轮询退避，最多追踪 24 小时；只靠真实开局信号，不把旧战绩挪进新会话。
+ */
+export function hasPendingBattle (sub = {}, data = null, nowSec = Math.floor(Date.now() / 1000)) {
+  const now = toInt(nowSec)
+  const start = Math.max(toInt(sub.lastGamingStartSnap), toInt(sub.lastGamingStart),
+    data?.isGaming ? toInt(data.gaming?.dtEventTime) : 0)
+  if (start <= 0 || start > now || now - start > MAX_SESSION_SECONDS) return false
+  const latest = Math.max(toInt(sub.lastGameTime),
+    ...(Array.isArray(data?.list) ? data.list.map(item => toInt(item?.dtEventTime)) : [0]))
+  return latest < start
+}
+
+/**
  * 这一轮要不要花一次战绩列表请求（morebattlelist，返回体比 profile 大一个量级）。
  *
- * 玩家离线时既不会开局也不会出新战绩，那一次请求是纯浪费，跳过它不影响任何提醒：
+ * 离线且已观察到的对局都拿到结算后才跳过战绩请求；离线不等于结算已经更新：
  * - 只开上下线提醒：战绩列表只在「刚下线」那一轮有用（喂 summarizeSession 做收工总结），
  *   在线期间拉回来的数据原样丢掉
- * - 两个都开：在线要推战绩/开局，刚下线要收尾最后那几局，持续离线就跳
+ * - 两个都开：在线要推战绩/开局，刚下线要收尾最后那几局；离线但结算未齐继续按原退避补查
  * - 只开战绩推送：没有 profile 信号，战绩列表是唯一信息源，只能每轮拉
  *
  * profile 这轮拉失败（state 为 null）时一律按「要拉」处理——宁可多一次请求，
@@ -2200,10 +2222,11 @@ export function hasOnlineSignal (state) {
  * @param {boolean} opts.battleOn 订阅开了战绩推送
  * @param {boolean} opts.onlineOn 调用方传的是**采集开关**（这个订阅这一轮采不采在线状态），不是播报开关
  * @param {object|null} opts.state 本轮的 profile 结果
- * @param {object} opts.sub 订阅项，读 lastOnlineState 判「是不是刚下线那一轮」
+ * @param {object} opts.sub 订阅项，读上下线、开局和已成功推送的战绩游标
+ * @param {number} [opts.nowSec] 当前秒数，用于限制待结算追踪窗口
  * @returns {boolean}
  */
-export function needBattleList ({ battleOn, onlineOn, state, sub = {} } = {}) {
+export function needBattleList ({ battleOn, onlineOn, state, sub = {}, nowSec = Math.floor(Date.now() / 1000) } = {}) {
   // 没有 profile 信号可用：只能靠战绩列表本身
   if (!onlineOn || !hasOnlineSignal(state)) return battleOn
 
@@ -2219,7 +2242,7 @@ export function needBattleList ({ battleOn, onlineOn, state, sub = {} } = {}) {
 
   // 只采集不播报的号在「游戏中」时也要拉一次：英雄只在战绩列表里，
   // 不拉的话 #谁在打游戏 会出现「正在对局却没有英雄」的空行
-  return battleOn ? (online || justWentOffline) : (justWentOffline || playing)
+  return battleOn ? (online || justWentOffline || hasPendingBattle(sub, null, nowSec)) : (justWentOffline || playing)
 }
 
 /**
@@ -2489,7 +2512,7 @@ export async function collectSnapshot (qq, campId, sub, nowMs = Date.now(), { sn
    * 进日志、能被指令查到。
    */
   let fetched = null
-  if (needBattleList({ battleOn, onlineOn: snapshotOn, state, sub })) {
+  if (needBattleList({ battleOn, onlineOn: snapshotOn, state, sub: String(campId) === String(sub?.campId) ? sub : {}, nowSec: Math.floor(nowMs / 1000) })) {
     // profile 刚打过，两个端点的请求别贴在一起
     if (snapshotOn) await sleep(REQUEST_INTERVAL)
     fetched = await fetchLatest(campId, qq)

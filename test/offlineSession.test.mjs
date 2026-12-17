@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { summarizeOfflineSession, formatOnlineText } from '../utils/pushStore.js'
+import { pushStore } from './helpers/pushStore.mjs'
+const { summarizeOfflineSession, formatOnlineText } = pushStore
 
 // 反馈当晚五局的时间、胜负和分数；不带账号、昵称或凭据。
 const since = 1796297880
@@ -55,7 +56,7 @@ test('缺失或错误格式的列表不能当作成功返回空列表', () => {
 test('成功返回空列表且没有本次归档时仍可说明没有战绩', () => {
   const summary = summarizeOfflineSession([], since, archive.slice(-1))
   assert.equal(summary.count, 0)
-  assert.match(render(summary), /本次没有排位\/巅峰战绩/)
+  assert.match(render(summary), /本次在线期间暂无排位\/巅峰战绩/)
 })
 test('成功返回空列表也不能抹掉本次已经归档的对局', () => {
   assert.equal(summarizeOfflineSession([], since, archive).count, 5)
